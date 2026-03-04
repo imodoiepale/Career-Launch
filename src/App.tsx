@@ -18,14 +18,21 @@ export default function App() {
       }
       if (event.data?.type === 'OAUTH_AUTH_SUCCESS') {
         // In a real app, you'd fetch the user profile here
-        setUser({
+        const mockUser: User = {
           id: '1',
           email: 'user@example.com',
           fullName: 'New User',
-          onboardingCompleted: false,
+          onboardingCompleted: false, // This would be fetched from DB
           subscriptionTier: 'free',
-        });
-        setView('onboarding');
+        };
+        
+        setUser(mockUser);
+        
+        if (mockUser.onboardingCompleted) {
+          setView('dashboard');
+        } else {
+          setView('onboarding');
+        }
       }
     };
     window.addEventListener('message', handleMessage);

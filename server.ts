@@ -7,8 +7,20 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import { OAuth2Client } from 'google-auth-library';
 import axios from 'axios';
+import { GoogleGenAI } from "@google/genai";
+import multer from 'multer';
+import mammoth from 'mammoth';
 
 dotenv.config();
+
+// Helper to get GoogleGenAI instance with latest API key
+function getAI() {
+  const key = process.env.API_KEY || process.env.GEMINI_API_KEY || '';
+  if (!key) {
+    throw new Error('Gemini API key is missing. Please configure API_KEY or GEMINI_API_KEY.');
+  }
+  return new GoogleGenAI({ apiKey: key });
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,6 +32,41 @@ async function startServer() {
   app.use(express.json());
   app.use(cookieParser());
   app.use(cors());
+
+  // Configure Multer for file uploads
+  const upload = multer({ storage: multer.memoryStorage() });
+
+  // File Parsing Endpoint
+  app.post('/api/parse-cv', upload.single('file'), async (req, res) => {
+    const file = (req as any).file;
+    if (!file) {
+      return res.status(400).json({ success: false, error: 'No file uploaded' });
+    }
+
+    try {
+      let text = '';
+      const mimetype = file.mimetype;
+
+      if (mimetype === 'application/pdf') {
+        const pdfParse = await import('pdf-parse');
+        // @ts-ignore - pdf-parse has ESM/CJS export issues
+        const data = await (pdfParse.default || pdfParse)(file.buffer);
+        text = data.text;
+      } else if (mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+        const data = await mammoth.extractRawText({ buffer: file.buffer });
+        text = data.value;
+      } else if (mimetype === 'text/plain') {
+        text = file.buffer.toString('utf-8');
+      } else {
+        return res.status(400).json({ success: false, error: 'Unsupported file type' });
+      }
+
+      res.json({ success: true, text });
+    } catch (error) {
+      console.error('Error parsing file:', error);
+      res.status(500).json({ success: false, error: 'Failed to parse file' });
+    }
+  });
 
   // Google OAuth Setup
   const oauth2Client = new OAuth2Client(
@@ -96,11 +143,62 @@ async function startServer() {
     coverLetter: ''
   };
 
-  // API to save generated documents
-  app.post('/api/docs/save', (req, res) => {
-    const { cv, coverLetter } = req.body;
-    latestDocs = { cv, coverLetter };
-    res.json({ success: true });
+  // Trigger n8n for PDF generation and OpenClaw delivery
+  app.post('/api/automation/trigger', async (req, res) => {
+    const { cv, coverLetter, jobUrl, companyName } = req.body;
+    const n8nWebhook = process.env.N8N_WEBHOOK_URL;
+
+    if (!n8nWebhook) {
+      return res.status(400).json({ success: false, error: 'n8n webhook URL not configured' });
+    }
+
+    try {
+      // Send data to n8n
+      const response = await axios.post(n8nWebhook, {
+        cv,
+        coverLetter,
+        jobUrl,
+        companyName,
+        timestamp: new Date().toISOString()
+      }, {
+        headers: {
+          'x-n8n-api-key': process.env.N8N_API_KEY || ''
+        }
+      });
+
+      // Also update latestDocs for the Telegram/OpenClaw bridge
+      latestDocs = { cv, coverLetter };
+
+      res.json({ success: true, n8nResponse: response.data });
+    } catch (error) {
+      console.error('n8n trigger error:', error);
+      res.status(500).json({ success: false, error: 'Failed to trigger n8n automation' });
+    }
+  });
+
+  // Process Job Link
+  app.post('/api/jobs/process-link', async (req, res) => {
+    const { url } = req.body;
+    try {
+      const ai = getAI();
+      // 1. Scrape Job Description using Gemini URL Context
+      const scrapeResponse = await ai.models.generateContent({
+        model: "gemini-3-flash-preview",
+        contents: `Extract the full job description, requirements, and company name from this URL: ${url}. Provide as much detail as possible.`,
+        config: {
+          tools: [{ urlContext: {} }]
+        }
+      });
+
+      const jobDescription = scrapeResponse.text;
+
+      // 2. Generate Tailored Docs (Logic already in frontend, but can be done here too)
+      // For this demo, we'll return the JD to the frontend to handle generation
+      res.json({ success: true, jobDescription });
+    } catch (error) {
+      console.error('Error processing job link:', error);
+      res.status(500).json({ success: false, error: 'Failed to process job link' });
+    }
   });
 
   // Telegram Webhook

@@ -11,6 +11,34 @@ export function DocumentGenerator() {
   const [activeTab, setActiveTab] = useState<'cv' | 'cover-letter'>('cv');
   const [generatedContent, setGeneratedContent] = useState<{ cv: string; cl: string }>({ cv: '', cl: '' });
   const [copied, setCopied] = useState(false);
+  const [sendingToAutomation, setSendingToAutomation] = useState(false);
+
+  const handleSendToAutomation = async () => {
+    if (!generatedContent.cv || !generatedContent.cl) return;
+    setSendingToAutomation(true);
+    try {
+      const response = await fetch('/api/automation/trigger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cv: generatedContent.cv,
+          coverLetter: generatedContent.cl,
+          jobUrl: jobDescription.substring(0, 100), // In a real app, this would be the actual job URL
+          companyName: 'Target Company'
+        }),
+      });
+      const data = await response.json();
+      if (data.success) {
+        alert('Automation triggered! n8n is generating PDFs and OpenClaw is ready to apply.');
+      } else {
+        alert('Automation failed: ' + data.error);
+      }
+    } catch (error) {
+      console.error('Automation error:', error);
+    } finally {
+      setSendingToAutomation(false);
+    }
+  };
 
   const handleGenerate = async () => {
     if (!resume || !jobDescription) return;
@@ -43,9 +71,22 @@ export function DocumentGenerator() {
 
   return (
     <div className="p-8 max-w-6xl mx-auto space-y-8">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold text-slate-900">AI Document Tailoring</h1>
-        <p className="text-slate-500">Craft the perfect CV and Cover Letter for any job using our elite AI alignment engine.</p>
+      <div className="flex items-center justify-between">
+        <div className="space-y-2">
+          <h1 className="text-3xl font-bold text-slate-900">AI Document Tailoring</h1>
+          <p className="text-slate-500">Craft the perfect CV and Cover Letter for any job using our elite AI alignment engine.</p>
+        </div>
+        {generatedContent.cv && (
+          <button 
+            onClick={handleSendToAutomation}
+            disabled={sendingToAutomation}
+            className="bg-orange-600 hover:bg-orange-700 disabled:bg-slate-300 text-white px-6 py-3 rounded-xl font-bold transition-all flex items-center gap-2 shadow-lg shadow-orange-200"
+          >
+            {sendingToAutomation ? <Loader2 className="w-5 h-5 animate-spin" /> : (
+              <>Send to OpenClaw <ArrowRight className="w-4 h-4" /></>
+            )}
+          </button>
+        )}
       </div>
 
       <div className="grid lg:grid-cols-2 gap-8">

@@ -1,7 +1,5 @@
 import { GoogleGenAI, Type } from "@google/genai";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
-
 export const CV_ALIGNMENT_PROMPT = `
 🔹 MASTER RESUME-ALIGNMENT PROMPT (UNIVERSAL)
 ROLE: You are an elite-level Resume Strategist, Prompt Engineer, and ATS Optimization Specialist with deep understanding of hiring psychology, technical roles, and business impact storytelling.
@@ -11,7 +9,9 @@ I will provide:
 1. My full resume (this contains my real background, skills, and experience)
 2. A job description for a role I want to apply for
 
-Your task is to extensively restructure, reframe, and enhance my resume so that it aligns perfectly with the target role, while remaining realistic, professional, and internally consistent.
+Your task is to extensively restructure, reframe, and enhance my resume so that it aligns perfectly with the target role, while remaining realistic, professional, and internally consistent. 
+
+IMPORTANT: The final output should be comprehensive and detailed. Do not summarize. Expand on achievements, quantify results, and use professional storytelling to make the candidate stand out. Aim for a multi-page feel in Markdown.
 
 🔹 OBJECTIVES (MANDATORY)
 1. ROLE ALIGNMENT
@@ -27,8 +27,8 @@ Include exactly three (3) job experiences that are highly relevant to the role. 
 Each role must include:
 - Job title aligned with the target role
 - Company description (1–2 lines)
-- Responsibilities written as elaborate, full-sentence bullet points
-- Clear outcomes, improvements, or results (technical, operational, or strategic)
+- Responsibilities written as elaborate, full-sentence bullet points (at least 6-8 bullets per role)
+- Clear outcomes, improvements, or results (technical, operational, or strategic) with specific metrics and data points
 Avoid shallow bullet points. Each bullet must fully communicate an idea, not just name a task.
 
 3. EDUCATION
@@ -132,10 +132,11 @@ FINAL INSTRUCTION:
 Produce only the final tailored cover letter in Markdown format. Do not explain your reasoning. Do not include meta-commentary.
 `;
 
-export async function searchJobs(query: string) {
+export async function searchJobs(query: string, limit: number = 10) {
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || (window as any).API_KEY || '' });
   const response = await ai.models.generateContent({
     model: "gemini-3-flash-preview",
-    contents: `Find the latest job openings for: ${query}. Focus on remote roles or roles in Africa if applicable.`,
+    contents: `Find the latest ${limit} job openings for: ${query}. Focus on remote roles or roles in Africa if applicable.`,
     config: {
       tools: [{ googleSearch: {} }],
     },
@@ -148,6 +149,7 @@ export async function searchJobs(query: string) {
 }
 
 export async function generateTailoredCV(resume: string, jobDescription: string) {
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || (window as any).API_KEY || '' });
   const response = await ai.models.generateContent({
     model: "gemini-3.1-pro-preview",
     contents: `
@@ -165,6 +167,7 @@ export async function generateTailoredCV(resume: string, jobDescription: string)
 }
 
 export async function generateTailoredCoverLetter(resume: string, jobDescription: string) {
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || (window as any).API_KEY || '' });
   const response = await ai.models.generateContent({
     model: "gemini-3.1-pro-preview",
     contents: `
